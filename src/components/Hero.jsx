@@ -31,7 +31,7 @@ function Hero() {
 
             {/* Hero content: this wrapper keeps the original height, so all the
                 absolute positions below behave exactly as before. */}
-            <div className="relative min-h-[48vh] md:min-h-[80vh]">
+            <div className="relative min-h-[70vh] md:min-h-[80vh]">
                 <Navbar />
 
                 {/* Floating top image */}
@@ -44,12 +44,12 @@ function Hero() {
                 </div>
 
                 {/* Main Heading */}
-                <div className="absolute left-1/2 top-35 z-100 md:top-[45%] w-full -translate-x-1/2 -translate-y-1/2 px-3">
+                <div className="absolute left-1/2 top-44 z-100 md:top-[45%] w-full -translate-x-1/2 -translate-y-1/2 px-3">
 
                     <AnimatedName />
 
                     {/* Main Image */}
-                    <div className="w-35 md:w-57 overflow absolute left-1/2 top-35 md:top-[75%] -translate-x-1/2 -translate-y-1/2 rotate-[-5deg]">
+                    <div className="w-40 md:w-57 overflow absolute left-1/2 top-45 md:top-[75%] -translate-x-1/2 -translate-y-1/2 rotate-[-5deg]">
                        <TiltImage src="/id.png" backSrc="/id-back.png" alt="Vyshnav ID card" />
                     </div>
 
@@ -66,8 +66,8 @@ function Hero() {
             </div>
 
             {/* Film strip: transparent, so it sits on the shared beige and grid */}
-            <div className="absolute inset-x-0 top-70 md:top-100"><DesignShowcase /></div>
-            <div className="h-40 md:h-60"></div>
+            <div className="absolute inset-x-0 top-90 md:top-100"><DesignShowcase /></div>
+            <div className="h-30 md:h-60"></div>
         </section>
     );
 }

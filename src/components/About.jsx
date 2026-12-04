@@ -264,12 +264,14 @@ function AnimatedTitle({ text, variant, on }) {
 function About() {
     const sectionRef = useRef(null);
     const introRef = useRef(null);
+    const mobileIntroRef = useRef(null); // the opening statement section shown on phones
     const wordRefs = useRef([]); // the words of the opening statement, driven directly from JS
     const applyRef = useRef(null); // recompute everything from the current scroll position
     const scrollerRef = useRef(null); // smooth-scroll engine: { to(y) } (null when not active)
     const [active, setActive] = useState(0); // which screen is centered
     const [entered, setEntered] = useState(false); // opening transition has revealed the first screen
     const [introVisible, setIntroVisible] = useState(false);
+    const [mobileSeen, setMobileSeen] = useState(false); // mobile opening statement has scrolled into view
     const [desktop, setDesktop] = useState(false);
 
     const last = items.length - 1;
@@ -528,6 +530,23 @@ function About() {
         return () => observer.disconnect();
     }, []);
 
+    // Mobile only: reveal the opening statement word by word when it scrolls into view
+    useEffect(() => {
+        const el = mobileIntroRef.current;
+        if (!el) return;
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                if (entry.isIntersecting) {
+                    setMobileSeen(true);
+                    observer.disconnect();
+                }
+            },
+            { threshold: 0.3 }
+        );
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
+
     const goTo = (index) => {
         if (isMobile()) return;
         const el = sectionRef.current;
@@ -579,6 +598,76 @@ function About() {
                 className="about-font"
                 style={{ color: ACCENT }}
             >
+                {/* ---------- Mobile opening statement (phones only; desktop has the scroll-driven version) ---------- */}
+                <section
+                    ref={mobileIntroRef}
+                    aria-label="Statement"
+                    className="relative flex min-h-[80vh] flex-col items-center justify-center px-6 py-20 md:hidden"
+                >
+                    {/* very soft light in the centre, same as desktop */}
+                    <div
+                        aria-hidden="true"
+                        className="pointer-events-none absolute inset-0"
+                        style={{
+                            background:
+                                "radial-gradient(ellipse 80% 55% at 50% 50%, rgba(255,255,255,0.32) 0%, rgba(255,255,255,0) 100%)",
+                        }}
+                    />
+
+                    {/* scroll hint, top corner */}
+                    <div className="absolute right-6 top-6 flex items-center gap-3 text-[10px] font-bold uppercase tracking-tight">
+                        <span>Scroll</span>
+                        <span
+                            className="about-hint-line block h-px w-8"
+                            style={{ backgroundColor: ACCENT }}
+                        />
+                    </div>
+
+                    <p className="relative max-w-[22em] text-center text-[clamp(17px,5.2vw,26px)] font-light uppercase leading-[1.3] tracking-[-0.005em]">
+                        {STATEMENT_WORDS.map((word, k) => {
+                            const n = STATEMENT_WORDS.length;
+                            // quotation marks at both ends of the statement
+                            const text = `${k === 0 ? "\u201C" : ""}${word}${k === n - 1 ? "\u201D" : ""}`;
+                            return (
+                                <React.Fragment key={k}>
+                                    <span
+                                        className="inline-block"
+                                        style={{
+                                            opacity: mobileSeen ? 1 : 0,
+                                            transform: mobileSeen
+                                                ? "translate3d(0, 0, 0)"
+                                                : "translate3d(0, 0.5em, 0)",
+                                            transition:
+                                                "opacity 700ms ease-out, transform 700ms cubic-bezier(0.22,1,0.36,1)",
+                                            transitionDelay: mobileSeen ? `${k * 45}ms` : "0ms",
+                                            willChange: "opacity, transform",
+                                        }}
+                                    >
+                                        {text}
+                                    </span>{" "}
+                                </React.Fragment>
+                            );
+                        })}
+                    </p>
+
+                    {/* thin progress line, fills once the words have appeared */}
+                    <div
+                        aria-hidden="true"
+                        className="absolute bottom-10 left-1/2 h-px w-24 -translate-x-1/2"
+                        style={{ backgroundColor: "rgba(20,6,5,0.2)" }}
+                    >
+                        <div
+                            className="h-px"
+                            style={{
+                                backgroundColor: ACCENT,
+                                width: mobileSeen ? "100%" : "0%",
+                                transition: "width 2400ms cubic-bezier(0.22,1,0.36,1)",
+                                transitionDelay: mobileSeen ? "300ms" : "0ms",
+                            }}
+                        />
+                    </div>
+                </section>
+
                 {/* ---------- Horizontal scroll: vertical scrolling pushes the screens sideways ---------- */}
                 <section id="about" ref={sectionRef} className="about-pin relative">
                     <div className="relative md:sticky md:top-0 md:h-screen md:overflow-hidden">
