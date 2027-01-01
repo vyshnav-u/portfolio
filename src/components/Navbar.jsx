@@ -64,9 +64,8 @@ const botReply = (text) =>
 
 const QUICK = ["About you?", "Your projects?", "Your skills?", "Where do you study?", "Can I hire you?"];
 
-// Hidden on small screens, shown from sm: up
 const Sparkle = () => (
-    <span className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-white sm:flex sm:h-8 sm:w-8">
+    <span className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-xl bg-white/10 text-white sm:flex sm:h-8 sm:w-8">
         <svg {...icon} className="h-3 w-3 sm:h-4 sm:w-4">
             <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z" />
         </svg>
@@ -77,9 +76,11 @@ function Navbar() {
     const [copied, setCopied] = useState(false);
     const [lineIndex, setLineIndex] = useState(0);
     const [typedCount, setTypedCount] = useState(0);
-    // "top": scrolls with the page, "pinned": stays on screen in About, "leaving": slides away
+    const [isDeleting, setIsDeleting] = useState(false);
+    const [isActiveTyping, setIsActiveTyping] = useState(true);
+
     const [navMode, setNavMode] = useState("top");
-    const [pinnedIn, setPinnedIn] = useState(false); // drives the slide-in
+    const [pinnedIn, setPinnedIn] = useState(false);
 
     const [chatOpen, setChatOpen] = useState(false);
     const [message, setMessage] = useState("");
@@ -92,8 +93,8 @@ function Navbar() {
     const replyTimer = useRef(0);
     const [isPhone, setIsPhone] = useState(() => window.matchMedia("(max-width: 639px)").matches);
 
-    const activeLine = copied ? "Email copied!" : PUNCHLINES[lineIndex];
-    const displayedLine = copied ? "Email copied!" : activeLine.slice(0, typedCount);
+    const currentText = PUNCHLINES[lineIndex];
+    const displayedLine = copied ? "Email copied!" : currentText.slice(0, typedCount);
 
     useEffect(() => {
         const query = window.matchMedia("(max-width: 639px)");
@@ -103,12 +104,10 @@ function Navbar() {
         return () => query.removeEventListener("change", update);
     }, []);
 
-    // the panel hangs below the navbar, so close it when the navbar slides away
     useEffect(() => {
         if (navMode === "leaving") setChatOpen(false);
     }, [navMode]);
 
-    // keep the newest message in view
     useEffect(() => {
         const list = listRef.current;
         if (list) list.scrollTop = list.scrollHeight;
@@ -121,7 +120,6 @@ function Navbar() {
             setPinnedIn(false);
             return;
         }
-        // wait one painted frame above the screen so the slide can run
         let raf = requestAnimationFrame(() => {
             raf = requestAnimationFrame(() => setPinnedIn(true));
         });
@@ -130,7 +128,6 @@ function Navbar() {
 
     useEffect(() => {
         const handleScroll = () => {
-            // Top navbar stays only while the About section is pinned
             const about = document.getElementById("about");
             if (!about) return;
             const { top, bottom } = about.getBoundingClientRect();
@@ -151,25 +148,37 @@ function Navbar() {
         };
     }, []);
 
-    // Type-in animation for rotating punchlines
+    // Type in -> pause -> backspace out -> next punchline
     useEffect(() => {
-        if (copied) return;
-        const currentText = PUNCHLINES[lineIndex];
-
-        if (typedCount < currentText.length) {
-            const typeTimer = setTimeout(() => {
-                setTypedCount((prev) => prev + 1);
-            }, 45);
-            return () => clearTimeout(typeTimer);
+        if (copied) {
+            setIsActiveTyping(false);
+            return;
         }
 
-        const holdTimer = setTimeout(() => {
-            setTypedCount(0);
-            setLineIndex((prev) => (prev + 1) % PUNCHLINES.length);
-        }, 2000);
+        if (!isDeleting && typedCount < currentText.length) {
+            setIsActiveTyping(true);
+            const t = setTimeout(() => setTypedCount((n) => n + 1), 42);
+            return () => clearTimeout(t);
+        }
 
-        return () => clearTimeout(holdTimer);
-    }, [typedCount, lineIndex, copied]);
+        if (!isDeleting && typedCount === currentText.length) {
+            setIsActiveTyping(false);
+            const t = setTimeout(() => {
+                setIsDeleting(true);
+                setIsActiveTyping(true);
+            }, 1700);
+            return () => clearTimeout(t);
+        }
+
+        if (isDeleting && typedCount > 0) {
+            setIsActiveTyping(true);
+            const t = setTimeout(() => setTypedCount((n) => n - 1), 26);
+            return () => clearTimeout(t);
+        }
+
+        setIsDeleting(false);
+        setLineIndex((i) => (i + 1) % PUNCHLINES.length);
+    }, [typedCount, isDeleting, currentText, copied]);
 
     useEffect(() => {
         const handleClickOutside = (e) => {
@@ -213,7 +222,6 @@ function Navbar() {
         leaving: "fixed bg-white -translate-y-full transition-transform duration-500 ease-in pointer-events-none",
     }[navMode];
 
-    // Inside the navbar on phones, centred under it on larger screens
     const chat = (
         <div
             ref={chatRef}
@@ -222,13 +230,13 @@ function Navbar() {
         >
             <div
                 onClick={() => setChatOpen((prev) => !prev)}
-                className="flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-full py-0.5 text-zinc-100 sm:border sm:border-zinc-700 sm:bg-zinc-950 sm:shadow-lg transition-transform active:scale-95 sm:gap-2.5 sm:py-1.5 sm:pl-1.5 sm:pr-4"
+                className="flex min-w-0 max-w-full cursor-pointer items-center gap-1.5 rounded-xl py-0.5 text-zinc-100 transition-transform active:scale-95 sm:gap-2.5 sm:rounded-2xl sm:border sm:border-zinc-700 sm:bg-zinc-950 sm:py-1.5 sm:pl-1.5 sm:pr-3 sm:shadow-lg"
             >
                 <Sparkle />
                 <div className="flex min-w-0 flex-1 justify-center overflow-hidden sm:min-w-[190px]">
                     <span className="truncate text-[11px] font-medium sm:text-xs">
                         {displayedLine}
-                        {!copied && (
+                        {!copied && isActiveTyping && (
                             <span className="ml-0.5 inline-block animate-pulse text-zinc-400">|</span>
                         )}
                     </span>
@@ -239,7 +247,7 @@ function Navbar() {
                     onClick={(e) => e.stopPropagation()}
                     title="Download CV"
                     aria-label="Download CV"
-                    className="p-1 text-zinc-400 hover:text-white"
+                    className="rounded-lg p-1 text-zinc-400 hover:text-white"
                 >
                     <svg {...icon} width="14" height="14">
                         <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
@@ -250,7 +258,7 @@ function Navbar() {
                     onClick={handleCopy}
                     title="Copy email"
                     aria-label="Copy email"
-                    className="cursor-pointer p-1 text-zinc-400 hover:text-white"
+                    className="cursor-pointer rounded-lg p-1 text-zinc-400 hover:text-white"
                 >
                     <svg {...icon} width="14" height="14">
                         {copied ? (
@@ -266,8 +274,8 @@ function Navbar() {
             </div>
 
             <div
-                className={`absolute left-3 right-3 top-[68px] sm:top-full origin-top overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950 shadow-2xl transition-all duration-300 sm:left-auto sm:right-auto sm:mt-3 sm:w-80 ${
-                    chatOpen ? "visible opacity-100 scale-100" : "invisible opacity-0 scale-95 -translate-y-2"
+                className={`absolute left-1.5 right-1.5 top-[74px] origin-top overflow-hidden rounded-2xl border border-zinc-700 bg-zinc-950 shadow-2xl transition-all duration-300 sm:left-auto sm:right-auto sm:top-full sm:mt-3 sm:w-80 ${
+                    chatOpen ? "visible scale-100 opacity-100" : "invisible -translate-y-2 scale-95 opacity-0"
                 }`}
             >
                 <div className="flex items-center justify-between border-b border-zinc-800 px-3 py-2 sm:px-4 sm:py-2.5">
@@ -297,7 +305,6 @@ function Navbar() {
                     {typing && <p className="animate-pulse text-zinc-400">ysh is typing…</p>}
                 </div>
 
-                {/* Quick questions: swipe sideways on phones, wrap on larger screens */}
                 <div className="flex gap-1.5 overflow-x-auto px-2.5 pb-2 [scrollbar-width:none] sm:flex-wrap sm:px-3">
                     {QUICK.map((q) => (
                         <button
@@ -312,7 +319,6 @@ function Navbar() {
                 </div>
 
                 <form onSubmit={handleSend} className="flex gap-2 border-t border-zinc-800 p-2">
-                    {/* Same small size as the messages. iOS may zoom in on focus below 16px */}
                     <input
                         type="text"
                         value={message}
@@ -335,17 +341,17 @@ function Navbar() {
         <>
             <nav
                 style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
-                className={`${navClass} top-0 left-0 z-[9999] flex h-[76px] w-full items-center justify-between gap-2 px-3 sm:px-5 md:px-8`}
+                className={`${navClass} top-0 left-0 z-[9999] flex h-[84px] w-full items-center justify-between gap-2 px-1 pt-2 sm:h-[76px] sm:px-5 sm:pt-0 md:px-8`}
             >
-                <div className="flex w-full min-w-0 items-center gap-1.5 rounded-full border border-zinc-700 bg-zinc-950 p-1 shadow-lg sm:contents">
+                <div className="flex w-full min-w-0 items-center gap-1.5 rounded-2xl border border-zinc-700 bg-zinc-950 p-1.5 shadow-lg sm:contents">
                     <div className="flex shrink-0 items-center gap-6 md:gap-8">
                         <a
                             href="#"
-                            className="flex items-center rounded-full bg-zinc-950 px-3 py-2 text-xs font-bold sm:rounded-xl sm:px-3.5 tracking-tight text-white shadow-sm transition-all hover:bg-zinc-800 active:scale-95"
+                            className="flex items-center rounded-xl bg-zinc-950 px-3 py-2 text-md font-bold tracking-tight text-white shadow-sm transition-all hover:bg-zinc-800 active:scale-95 sm:px-3.5"
                         >
                             ysh.
                         </a>
-                        <div className="hidden lg:flex items-center gap-5 text-xs font-medium text-stone-700">
+                        <div className="hidden items-center gap-5 text-xs font-medium text-stone-700 lg:flex">
                             {LINKS.map(([label, href]) => (
                                 <a key={label} href={href} className="transition-colors hover:text-stone-950">
                                     {label}
@@ -357,14 +363,14 @@ function Navbar() {
                     {isPhone && chat}
 
                     <div className="flex shrink-0 items-center gap-4 md:gap-5">
-                        <div className="hidden sm:flex items-center gap-2 text-stone-800 text-xs font-medium">
-                            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+                        <div className="hidden items-center gap-2 text-xs font-medium text-stone-800 sm:flex">
+                            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500"></span>
                             <span>Open to new roles</span>
                         </div>
                         <a
                             href="#contact"
                             aria-label="Contact Me"
-                            className="flex items-center gap-1.5 bg-white/10 sm:bg-zinc-950 text-white text-xs font-semibold p-2 sm:px-3.5 sm:py-2 rounded-full sm:rounded-xl shadow-sm hover:bg-zinc-800 active:scale-95 transition-all"
+                            className="flex items-center gap-1.5 rounded-xl bg-white/10 p-2 text-xs font-semibold text-white shadow-sm transition-all hover:bg-zinc-800 active:scale-95 sm:bg-zinc-950 sm:px-3.5 sm:py-2"
                         >
                             <span className="hidden sm:inline">Contact Me</span>
                             <svg {...icon} className="h-4 w-4 sm:h-3 sm:w-3">

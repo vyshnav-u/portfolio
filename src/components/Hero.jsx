@@ -160,11 +160,11 @@ function TechIconBadge({ item }) {
             className={`pointer-events-auto flex cursor-grab touch-none select-none flex-col items-center gap-1 active:cursor-grabbing ${item.offset}`}
         >
             <div
-                className={`flex h-9 w-9 items-center justify-center rounded-lg shadow-[0_4px_12px_rgba(0,0,0,0.12)] transition-transform duration-150 ${
+                className={`flex h-11 w-11 items-center justify-center rounded-xl shadow-[0_4px_12px_rgba(0,0,0,0.12)] transition-transform duration-150 ${
                     isDragging ? "scale-110" : "hover:-translate-y-0.5"
                 } ${item.bg} ${item.color}`}
             >
-                <Icon className="h-4 w-4" />
+                <Icon className="h-5 w-5" />
             </div>
             <span className="text-xs leading-[1.2] font-semibold tracking-tight text-black/55">
                 {item.name}
@@ -195,7 +195,7 @@ function Hero() {
                 <Navbar />
 
                 {/* Top Floating Tech Icons (Small screens only, draggable) */}
-                <div className="pointer-events-none absolute inset-x-0 top-[14%] z-20 flex items-start justify-around px-6 md:hidden">
+                <div className="pointer-events-none absolute inset-x-0 top-[18%] z-20 flex items-start justify-around px-6 md:hidden">
                     {TOP_ICONS.map((item) => (
                         <TechIconBadge key={item.name} item={item} />
                     ))}
@@ -224,7 +224,7 @@ function Hero() {
                 </div>
 
                 {/* Main Image */}
-                <div className="pointer-events-none absolute left-1/2 top-[50%] z-20 w-52 -translate-x-1/2 -translate-y-1/2 rotate-[0deg] md:top-[53%] md:w-80">
+                <div className="pointer-events-none absolute left-1/2 top-[50%] z-20 w-60 -translate-x-1/2 -translate-y-1/2 rotate-[0deg] md:top-[53%] md:w-80">
                     <div className="pointer-events-auto">
                         <TiltImage
                             src={HERO_IMAGE}
@@ -240,7 +240,7 @@ function Hero() {
                 </div>
 
                 {/* Bottom Floating Tech Icons (Small screens only, draggable) */}
-                <div className="pointer-events-none absolute inset-x-0 bottom-[6%] z-20 flex items-start justify-around px-6 md:hidden">
+                <div className="pointer-events-none absolute inset-x-0 bottom-[3%] z-20 flex items-start justify-around px-6 md:hidden">
                     {BOTTOM_ICONS.map((item) => (
                         <TechIconBadge key={item.name} item={item} />
                     ))}
