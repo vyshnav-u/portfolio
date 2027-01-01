@@ -3,18 +3,16 @@ import React, { useEffect, useRef, useState } from "react";
 const MIN_TIME = 1400; // ms, minimum time the loader stays so it never just flashes
 const MAX_TIME = 8000; // ms, give up waiting (slow network / broken image) and show the site anyway
 const EXIT_TIME = 900; // ms, curtain lift animation
-const BG = "#f8f5ef";
-const INK = "#140605";
+const BG = "#ffffff";
+const INK = "#111111";
 
 const WORD = "LOADING";
 const GLYPHS = "01ABCDEF#$%&@!<>/\\+=*?";
-const SCRAMBLE_TICK = 45; // ms between letter changes (lower = faster flicker)
-const RESOLVE_STEP = 2; // ticks each letter takes to lock in (higher = slower decode)
-const HOLD_TICKS = 14; // ticks the finished word stays before it scrambles again
+const SCRAMBLE_TICK = 42;
+const RESOLVE_STEP = 2;
 
 const randChar = () => GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
 
-// Loads (and decodes) one image. Always resolves, even on error, so one broken file can't hang the page.
 const preload = (src) =>
     new Promise((resolve) => {
         const img = new Image();
@@ -24,39 +22,40 @@ const preload = (src) =>
         img.src = src;
     });
 
-/**
- * images   : array of URLs that MUST be ready before the site shows (hero images etc.)
- * prefetch : array of URLs to quietly load afterwards, without making anyone wait
- * onReveal : called when the curtain starts lifting (mount your page here)
- * onDone   : called when the loader is fully gone (unmount it here)
- */
 function Loader({ images = [], prefetch = [], onReveal, onDone }) {
-    const [progress, setProgress] = useState(0); // 0-100, what is shown
+    const [progress, setProgress] = useState(0);
     const [leaving, setLeaving] = useState(false);
     const [text, setText] = useState(WORD);
     const shownRef = useRef(0);
+    const scrambleRef = useRef(null);
 
-    // Hacker-style decoding text: letters flicker, then lock in left to right, then repeat
     useEffect(() => {
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
-        const cycle = WORD.length * RESOLVE_STEP + HOLD_TICKS;
         let tick = 0;
-        const id = setInterval(() => {
+        scrambleRef.current = setInterval(() => {
             const locked = Math.floor(tick / RESOLVE_STEP);
+            if (locked >= WORD.length) {
+                clearInterval(scrambleRef.current);
+                setText(WORD);
+                return;
+            }
             let out = "";
             for (let i = 0; i < WORD.length; i++) {
                 out += i < locked ? WORD[i] : randChar();
             }
             setText(out);
-            tick = (tick + 1) % cycle;
+            tick += 1;
         }, SCRAMBLE_TICK);
-        return () => clearInterval(id);
+
+        return () => clearInterval(scrambleRef.current);
     }, []);
 
     useEffect(() => {
         const prevOverflow = document.body.style.overflow;
-        document.body.style.overflow = "hidden"; // no scrolling behind the loader
+        const prevOverscroll = document.documentElement.style.overscrollBehavior;
+        document.body.style.overflow = "hidden";
+        document.documentElement.style.overscrollBehavior = "none";
         window.scrollTo(0, 0);
 
         const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -80,10 +79,11 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
         const finish = () => {
             if (finished) return;
             finished = true;
+            clearInterval(scrambleRef.current);
+            setText(WORD);
             setProgress(100);
             setLeaving(true);
             onReveal && onReveal();
-            // quietly warm the cache for below-the-fold images
             prefetch.forEach((src) => preload(src));
             exitTimer = setTimeout(() => onDone && onDone(), EXIT_TIME);
         };
@@ -94,7 +94,6 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
             const real = Math.min(imgRatio, fontsOk ? 1 : 0.95);
             const timed = Math.min(elapsed / minTime, 1);
             const timedOut = elapsed > MAX_TIME;
-            // never run ahead of what is really loaded, and never faster than MIN_TIME
             const target = timedOut ? 1 : Math.min(real, timed);
 
             shownRef.current += (target - shownRef.current) * 0.12;
@@ -112,14 +111,18 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
         return () => {
             cancelAnimationFrame(raf);
             clearTimeout(exitTimer);
+            clearInterval(scrambleRef.current);
             document.body.style.overflow = prevOverflow;
+            document.documentElement.style.overscrollBehavior = prevOverscroll;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
 
-    // unlock scrolling as soon as the curtain starts to lift
     useEffect(() => {
-        if (leaving) document.body.style.overflow = "";
+        if (leaving) {
+            document.body.style.overflow = "";
+            document.documentElement.style.overscrollBehavior = "";
+        }
     }, [leaving]);
 
     return (
@@ -127,7 +130,7 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
             role="status"
             aria-live="polite"
             aria-label={`Loading ${progress}%`}
-            className="loader-font fixed inset-0 z-[200] overflow-hidden"
+            className="loader-font fixed inset-0 z-[200] overflow-hidden will-change-transform"
             style={{
                 backgroundColor: BG,
                 color: INK,
@@ -141,22 +144,39 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
                 }
             `}</style>
 
-            {/* percentage, small, top right */}
-            <span
-                aria-hidden="true"
-                className="absolute right-4 top-4 text-[13px] font-bold tabular-nums tracking-tight md:right-8 md:top-6 md:text-[16px]"
-            >
-                {String(progress).padStart(3, "0")}%
-            </span>
-
-            {/* scrambling word, small, centered */}
-            <div className="absolute inset-0 flex items-center justify-center">
+            <div className="flex items-center justify-between px-5 pt-5 md:px-8 md:pt-6">
+                <span
+                    className="text-xs font-bold tracking-tight md:text-sm"
+                    style={{ fontFamily: "'Plus Jakarta Sans', sans-serif" }}
+                >
+                    ysh.
+                </span>
                 <span
                     aria-hidden="true"
-                    className="text-[11px] font-bold uppercase tracking-[0.35em] md:text-[23px]"
+                    className="text-xs font-semibold tabular-nums md:text-sm"
+                >
+                    {String(progress).padStart(3, "0")}%
+                </span>
+            </div>
+
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3.5 px-6">
+                <span
+                    aria-hidden="true"
+                    className="text-xs font-bold uppercase tracking-[0.35em] md:text-xl"
                     style={{ minWidth: "9ch", textAlign: "center" }}
                 >
                     {text}
+                </span>
+
+                <div className="h-px w-36 overflow-hidden bg-zinc-200 md:w-48">
+                    <div
+                        className="h-full bg-zinc-950 transition-[width] duration-150 ease-out"
+                        style={{ width: `${progress}%` }}
+                    />
+                </div>
+
+                <span className="text-[11px] tracking-wide text-zinc-500">
+                    {leaving ? "Opening portfolio" : "Preparing visuals"}
                 </span>
             </div>
         </div>

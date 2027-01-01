@@ -8,7 +8,7 @@ import React, { useEffect, useId, useRef } from "react";
 // or when its tip leaves the screen, and then a new one starts.
 
 const LINE_COLOR = "#e0301e"; // scribble color (red)
-const BG = "#f8f5ef"; // shared page background
+const BG = "white"; // shared page background
 
 const LINES = 2; // how many lines (they start alternately from the left and right edge)
 const SPEED = 110; // px per second the line tip travels

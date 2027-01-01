@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 
-const BG = "#f8f5ef";
-const ACCENT = "#140605";
+const BG = "#ffffff";
+const ACCENT = "#141518";
 
 // Edit these
 const EMAIL = "vyshnavuvinay@gmail.com";
@@ -65,7 +65,7 @@ function Contact() {
   const fade = visible ? "translate-y-0 opacity-100" : "translate-y-8 opacity-0";
 
   const inputClass =
-    "w-full border-b bg-transparent py-3 text-sm font-semibold outline-none transition-colors duration-300 placeholder:text-[#140605]/30 focus:border-[#140605]";
+    "w-full border-b bg-transparent py-3 text-sm font-semibold outline-none transition-colors duration-300 placeholder:text-[#141518]/30 focus:border-[#141518]";
 
   return (
     <>
@@ -90,7 +90,7 @@ function Contact() {
         >
           <span>(06) Contact</span>
           <span className="flex items-center gap-2">
-            <span className="dot inline-block h-1.5 w-1.5 rounded-full bg-[#140605]" />
+            <span className="dot inline-block h-1.5 w-1.5 rounded-full bg-[#141518]" />
             Available for work
           </span>
         </div>
@@ -157,7 +157,7 @@ function Contact() {
 
             <button
               type="submit"
-              className="group flex items-center justify-between border px-5 py-4 text-sm font-bold uppercase tracking-tight transition-colors duration-300 hover:bg-[#140605] hover:text-[#f8f5ef]"
+              className="group flex items-center justify-between border px-5 py-4 text-sm font-bold uppercase tracking-tight transition-colors duration-300 hover:bg-[#141518] hover:text-white"
               style={{ borderColor: ACCENT }}
             >
               <span>{sent ? "Opening your email app..." : "Send message"}</span>
@@ -204,7 +204,7 @@ function Contact() {
                     target={l.href.startsWith("http") ? "_blank" : undefined}
                     rel="noopener noreferrer"
                     download={l.download ? true : undefined}
-                    className="group flex items-center justify-between border-b px-2 py-4 text-sm font-semibold transition-colors duration-300 hover:bg-[#140605] hover:text-[#f8f5ef]"
+                    className="group flex items-center justify-between border-b px-2 py-4 text-sm font-semibold transition-colors duration-300 hover:bg-[#141518] hover:text-white"
                     style={{ borderColor: `${ACCENT}26` }}
                   >
                     <span>{l.label}</span>

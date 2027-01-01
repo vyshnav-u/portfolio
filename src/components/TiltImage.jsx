@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef } from "react";
 
 const MAX_TILT = 10; // degrees, 3D tilt (rotateX / rotateY)
 const MAX_ROLL = 8; // degrees, flat rotation that leans with the cursor / phone
@@ -6,7 +6,6 @@ const FOLLOW = 30; // px, how far the image drifts
 const REACH = 500; // px from the image where mouse effects hit their max
 const GYRO_RANGE = 25; // degrees you tilt the phone for the full effect (smaller = more sensitive)
 const EASE = 0.1; // 0-1, higher = snappier
-const NEAR_SCALE = 1.7; // how much bigger it gets when "closer"
 const clamp = (v, min, max) => Math.min(max, Math.max(min, v));
 
 function TiltImage({ src, alt = "" }) {
@@ -16,7 +15,6 @@ function TiltImage({ src, alt = "" }) {
     const targetRef = useRef({ x: 0, y: 0 }); // shared by mouse + gyro
     const gyroActiveRef = useRef(false);
     const baseRef = useRef(null); // phone's resting angle, set on the first reading
-    const [near, setNear] = useState(false);
 
     // mouse follow + animation loop
     useEffect(() => {
@@ -124,38 +122,12 @@ function TiltImage({ src, alt = "" }) {
         }
     };
 
-    // Esc pushes it back
-    useEffect(() => {
-        if (!near) return;
-        const onKey = (e) => e.key === "Escape" && setNear(false);
-        window.addEventListener("keydown", onKey);
-        return () => window.removeEventListener("keydown", onKey);
-    }, [near]);
-
-    const toggle = () => {
-        enableGyro(); // the first tap on iOS turns the gyro on
-        setNear((n) => !n);
-    };
-
     return (
         <div className="tilt-enter relative z-20" style={{ perspective: "700px" }}>
             <div className="tilt-float">
                 <div
-                    role="button"
-                    tabIndex={0}
-                    aria-label={near ? "Move image back" : "Bring image closer"}
-                    onClick={toggle}
-                    onKeyDown={(e) => {
-                        if (e.key === "Enter" || e.key === " ") {
-                            e.preventDefault();
-                            toggle();
-                        }
-                    }}
-                    className="cursor-pointer outline-none"
-                    style={{
-                        transform: `scale(${near ? NEAR_SCALE : 1})`,
-                        transition: "transform 700ms cubic-bezier(.2,.9,.3,1.1)",
-                    }}
+                    onClick={enableGyro}
+                    className="outline-none"
                 >
                     <div
                         ref={tiltRef}

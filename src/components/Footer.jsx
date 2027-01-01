@@ -1,7 +1,7 @@
 import React from "react";
 
-const BG = "#f8f5ef";
-const ACCENT = "#140605";
+const BG = "#ffffff";     // footer text and divider
+const ACCENT = "#141518"; // footer background
 
 const nav = [
   { label: "Home", href: "#" },

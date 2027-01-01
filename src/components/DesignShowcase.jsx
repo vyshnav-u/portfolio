@@ -3,28 +3,52 @@ import { createPortal } from "react-dom";
 // npm i three
 import * as THREE from "three";
 
+// Edit the text freely. Optional: role, tools, platform, images: ["/a.png", "/b.png"]
 const images = [
-  { src: "/projects/E-FIT/EFIT Home.png", name: "EFIT Home page" },
-  { src: "/projects/PRODUCT PAGE/PRODUCT Home.png", name: "Landing Page" },
-  { src: "/projects/BOOKSTORE/BOOSTORE Home.png", name: "Landing Page" },
-  { src: "/projects/RETRO/RETRO Hero.png", name: "RETRO Hero Design" },
-  { src: "/projects/BOOKSTORE/BOOKSTORE Footer.png", name: "Book Store Footer" },
-  { src: "/projects/RETRO/RETRO About.png", name: "Typography Study" },
+  {
+    src: "/projects/E-FIT/EFIT Home.png",
+    name: "EFIT Home page",
+    title: "Fitness training, made clear.",
+    about: "A home page for a fitness training website. It introduces the programme and leads visitors on to explore the training options.",
+  },
+  
+  {
+    src: "/projects/BOOKSTORE/BOOSTORE Home.png",
+    name: "Landing Page",
+    title: "Find your next read.",
+    about: "The home page of an online bookstore, laid out so books are easy to browse.",
+  },
+  {
+    src: "/projects/RETRO/RETRO Hero.png",
+    name: "RETRO Hero Design",
+    title: "Old sound, new screen.",
+    about: "A hero section inspired by retro cassettes, setting the mood with type and imagery.",
+  },
+  {
+    src: "/projects/BOOKSTORE/BOOKSTORE Footer.png",
+    name: "Book Store Footer",
+    title: "A tidy place to end.",
+    about: "The bookstore footer, grouping links and details so they are quick to scan.",
+  },
+  {
+    src: "/projects/RETRO/RETRO About.png",
+    name: "Typography Study",
+    title: "Letting type do the talking.",
+    about: "An about section that explores hierarchy, scale and spacing through typography.",
+  },
 ];
 
 const INK = "#140605";
 const RED = "#e0301e";
 
-const AUTO_SPEED = 40; // px per second the strip drifts on its own (to the right)
-const DRAG_THRESHOLD = 5; // px of movement before a press counts as a drag, not a click
-const TILT = 0.1; // radians the ring leans toward you; more = deeper curve (0 = a flat band)
-const CAMERA = 10; // camera distance as a multiple of the screen width; farther = gentler perspective
-
-// size of one frame's texture
+const AUTO_SPEED = 40; // px per second the strip drifts on its own
+const DRAG_THRESHOLD = 5; // px before a press counts as a drag
+const EDGE_SCALE = 2.3; // how much bigger frames are at the screen edges
+const ARC = 0.75; // radians from the centre to each screen edge
 const TEX_W = 512;
 const TEX_H = 440;
 
-// Paints one film frame: dark body, the picture in the window, sprocket holes punched out (transparent)
+// Paints one film frame: dark body, picture in the window, sprocket holes punched out
 function paintFrame(canvas, img, body) {
   const ctx = canvas.getContext("2d");
   ctx.globalCompositeOperation = "source-over";
@@ -40,13 +64,12 @@ function paintFrame(canvas, img, body) {
     const s = Math.max(ww / img.naturalWidth, wh / img.naturalHeight);
     const sw = ww / s;
     const sh = wh / s;
-    ctx.drawImage(img, (img.naturalWidth - sw) / 2, 0, sw, sh, wx, wy, ww, wh); // cover, top-aligned
+    ctx.drawImage(img, (img.naturalWidth - sw) / 2, 0, sw, sh, wx, wy, ww, wh);
   } else {
     ctx.fillStyle = "rgba(255,255,255,0.08)";
     ctx.fillRect(wx, wy, ww, wh);
   }
 
-  // 12 holes per frame so the rhythm carries on across every join
   ctx.globalCompositeOperation = "destination-out";
   const pitch = TEX_W / 12;
   const hw = pitch * 0.46;
@@ -63,39 +86,181 @@ function paintFrame(canvas, img, body) {
   ctx.globalCompositeOperation = "source-over";
 }
 
-// background: any CSS colour/gradient to paint behind the strip (default: fully transparent).
-// className: extra classes for the outer wrapper, e.g. a margin or a background utility.
+const CLOSE_MS = 350;
+
+const css = `
+@import url('https://fonts.googleapis.com/css2?family=Inter+Tight:wght@400;500&display=swap');
+.dm { font-family: 'Inter Tight', 'Plus Jakarta Sans', sans-serif; font-weight: 400; -webkit-font-smoothing: antialiased; }
+.dm * { scrollbar-width: none; }
+.dm *::-webkit-scrollbar { display: none; }
+.dm-bg { background: rgba(0,0,0,.7); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); animation: dmFade .35s ease both; }
+.dm-card { animation: dmPop .75s cubic-bezier(.3,.7,.3,1) both; }
+.dm-rise { animation: dmRise .6s cubic-bezier(.22,1,.36,1) both; }
+.dm-out .dm-bg { animation: dmFadeOut ${CLOSE_MS}ms ease both; }
+.dm-out .dm-card { animation: dmFadeOut ${CLOSE_MS}ms ease both; }
+@keyframes dmFadeOut { from { opacity: 1 } to { opacity: 0 } }
+@keyframes dmFade { from { opacity: 0 } to { opacity: 1 } }
+@keyframes dmPop {
+  0%   { opacity: 0; transform: scale(.08,.05); border-radius: 50%; }
+  45%  { opacity: 1; transform: scale(1.035,.96); border-radius: 56px; }
+  65%  { transform: scale(.98,1.022); border-radius: 26px; }
+  82%  { transform: scale(1.008,.994); border-radius: 14px; }
+  100% { opacity: 1; transform: scale(1); border-radius: 16px; }
+}
+@keyframes dmRise { from { opacity: 0; transform: translateY(32px) } to { opacity: 1; transform: none } }
+@media (prefers-reduced-motion: reduce) { .dm-card, .dm-rise { animation-name: dmFade; } }
+`;
+
+function DesignModal({ item, items, onChange, onClose }) {
+  const [closing, setClosing] = useState(false);
+  const origin = useRef("50% 50%"); // where you pressed, so the card pops out of that spot
+  const timer = useRef(0);
+  const paneRef = useRef(null);
+
+  useEffect(() => {
+    // load every picture early so switching never flashes
+    items.forEach((it) => (it.images || [it.src]).forEach((src) => (new Image().src = src)));
+  }, [items]);
+
+  useEffect(() => {
+    if (paneRef.current) paneRef.current.scrollTop = 0;
+  }, [item]);
+  const isOpen = Boolean(item);
+
+  useEffect(() => {
+    const remember = (e) => {
+      if (document.querySelector(".dm")) return; // keep the spot that opened the card
+      origin.current = `${(e.clientX / window.innerWidth) * 100}% ${(e.clientY / window.innerHeight) * 100}%`;
+    };
+    window.addEventListener("pointerdown", remember, true);
+    return () => window.removeEventListener("pointerdown", remember, true);
+  }, []);
+
+  const close = () => {
+    if (timer.current) return;
+    setClosing(true);
+    timer.current = setTimeout(() => {
+      timer.current = 0;
+      setClosing(false);
+      onClose();
+    }, CLOSE_MS);
+  };
+
+  const step = (dir) => {
+    const i = items.indexOf(item);
+    onChange(items[(i + dir + items.length) % items.length]);
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const root = document.documentElement;
+    const { overflow, scrollbarGutter } = root.style;
+    if (window.innerWidth > root.clientWidth) root.style.scrollbarGutter = "stable";
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = overflow;
+      root.style.scrollbarGutter = scrollbarGutter;
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKey = (e) => {
+      if (e.key === "Escape") close();
+      if (e.key === "ArrowLeft") step(-1);
+      if (e.key === "ArrowRight") step(1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
+
+  if (!item) return null;
+
+  const meta = [
+    ["Role", item.role || "Front-end design"],
+    ["Tools", item.tools],
+    ["Platform", item.platform || "Web"],
+  ].filter(([, value]) => value);
+
+  const pill = "cursor-pointer rounded-lg bg-white px-4 py-2 text-xs text-[#141518] shadow-lg transition-transform hover:scale-105 active:scale-95";
+
+  return createPortal(
+    <div className={`dm fixed inset-0 z-[9999] ${closing ? "dm-out" : ""}`} role="dialog" aria-modal="true" aria-label={item.name}>
+      <style>{css}</style>
+      <div className="dm-bg absolute inset-0" onClick={close} />
+
+      <div
+        className="dm-card absolute inset-3 flex flex-col overflow-y-auto rounded-2xl border border-white/10 bg-[#141518] text-white shadow-2xl md:inset-x-16 md:inset-y-14 md:flex-row md:overflow-hidden"
+        style={{ transformOrigin: origin.current }}
+      >
+        <aside className="flex shrink-0 flex-col p-6 md:w-[36%] md:overflow-y-auto md:p-12">
+          <button type="button" autoFocus onClick={close} aria-label="Close" className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 transition-transform hover:rotate-90">
+            ✕
+          </button>
+          <div className="dm-rise mt-8">
+            <span className="inline-block rounded-md bg-white/10 px-3 py-1.5 text-[13px]">
+              <sup className="mr-1.5">{items.indexOf(item) + 1}</sup>
+              {item.name}
+            </span>
+            <h2 className="mt-4 text-3xl leading-tight tracking-tight md:text-[40px]">{item.title || item.name}</h2>
+            <p className="mt-5 text-[15px] leading-relaxed text-stone-400">{item.about}</p>
+          </div>
+          <dl className="dm-rise mt-8 flex flex-wrap gap-x-4 gap-y-2 text-[13px] md:mt-auto md:pt-8" style={{ animationDelay: ".12s" }}>
+            {meta.map(([label, value]) => (
+              <div key={label} className="flex gap-1.5 border-r border-white/10 pr-4 last:border-0">
+                <dt className="text-stone-500">{label}:</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </aside>
+
+        <div className="relative flex min-h-0 flex-1 flex-col">
+          <div ref={paneRef} className="flex-1 space-y-8 p-4 md:overflow-y-auto md:p-12 md:pl-0">
+            {(item.images || [item.src]).map((src, i) => (
+              <img
+                key={i}
+                src={src}
+                alt={`${item.name} ${i + 1}`}
+                className="dm-rise w-full rounded-xl bg-white/5"
+                style={{ animationDelay: `${0.15 + i * 0.1}s` }}
+              />
+            ))}
+          </div>
+          <div className="sticky bottom-3 flex justify-center gap-2 pb-2 md:absolute md:inset-x-0 md:bottom-6 md:pb-0">
+            <button type="button" onClick={() => step(-1)} className={pill}>← Previous work</button>
+            <button type="button" onClick={() => step(1)} className={pill}>Next work →</button>
+          </div>
+        </div>
+      </div>
+    </div>,
+    document.body
+  );
+}
+
 function DesignShowcase({ background = "transparent", className = "" }) {
-  const [selected, setSelected] = useState(null); // { src, name }
+  const [selected, setSelected] = useState(null);
   const [hoverName, setHoverName] = useState("");
 
   const boxRef = useRef(null);
   const canvasRef = useRef(null);
   const labelRef = useRef(null);
 
-  // The strip is ONE continuous curved band (a ring of film) built in WebGL.
+  // One continuous curved band of film built in WebGL
   useEffect(() => {
     const box = boxRef.current;
     const canvas = canvasRef.current;
     if (!box || !canvas) return;
 
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-    const renderer = new THREE.WebGLRenderer({
-      canvas,
-      antialias: true,
-      alpha: true,
-      premultipliedAlpha: true,
-    });
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, premultipliedAlpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-    renderer.setClearColor(0x000000, 0); // transparent: only the film itself is drawn
-    renderer.setClearAlpha(0);
+    renderer.setClearColor(0x000000, 0);
 
     const scene = new THREE.Scene();
-    scene.background = null;
     const camera = new THREE.PerspectiveCamera(30, 1, 1, 60000);
-    const tilt = new THREE.Group(); // leans the ring toward the viewer
-    const spin = new THREE.Group(); // turns the ring around its own axis
+    const tilt = new THREE.Group();
+    const spin = new THREE.Group();
     tilt.add(spin);
     scene.add(tilt);
 
@@ -129,14 +294,13 @@ function DesignShowcase({ background = "transparent", className = "" }) {
     });
 
     let meshes = [];
-    let R = 1000; // ring radius in px
+    let R = 1000;
     let dTheta = 0.1;
     let frameH = 100;
     let vw = 1;
     let H = 300;
-
-    let angle = 0; // current rotation of the ring
-    let vel = 0; // rad per second
+    let angle = 0;
+    let vel = 0;
     let dragging = false;
     let moved = false;
     let hoverIdx = -1;
@@ -158,59 +322,32 @@ function DesignShowcase({ background = "transparent", className = "" }) {
       hoverIdx = -1;
       vw = box.clientWidth || 1;
 
-      const pxF = vw >= 768 ? 144 : vw >= 640 ? 128 : 112; // frame width: the size you started with
+      const pxF = vw >= 768 ? 144 : vw >= 640 ? 128 : 112;
       frameH = pxF * (TEX_H / TEX_W);
 
-      // number of frames around the ring: a multiple of the picture count, wide enough that the sides leave the screen
       const n = images.length;
-
-      // Camera distance. The ring is made big enough that the visible part of the strip
-      // (after perspective shrinks the sides) still runs past both edges of the screen.
-      const D = Math.max(vw * CAMERA, 900);
-      const visibleEnd = (r) => {
-        const t = Math.acos(r / (D + r)); // where the strip turns edge-on for the camera
-        return (r * Math.sin(t) * D) / (D + r * (1 - Math.cos(t))); // its screen x
-      };
-      let F = Math.ceil((Math.PI * 2 * vw * 0.6) / pxF / n) * n;
-      while (visibleEnd((pxF * F) / (Math.PI * 2)) < vw * 0.58 && F < n * 200) F += n;
-
+      const wanted = Math.max(vw, 700) / 2 / EDGE_SCALE / Math.sin(ARC);
+      const F = Math.max(1, Math.round((Math.PI * 2 * wanted) / pxF / n)) * n;
       dTheta = (Math.PI * 2) / F;
       R = pxF / dTheta;
 
-      // angle around the ring where the strip reaches the screen edge (used to size the curve)
-      const tTan = Math.acos(R / (D + R));
-      let thetaEdge = tTan;
-      for (let t = 0.02; t < tTan; t += 0.02) {
-        if ((R * Math.sin(t) * D) / (D + R * (1 - Math.cos(t))) >= vw / 2) {
-          thetaEdge = t;
-          break;
-        }
-      }
-      const sag = R * Math.sin(TILT) * (1 - Math.cos(thetaEdge));
-      H = Math.ceil(frameH + sag + 90);
+      const D = (R * (1 - Math.cos(ARC)) * EDGE_SCALE) / (EDGE_SCALE - 1);
+      H = Math.ceil(frameH * EDGE_SCALE + 90);
 
-      // The wrapper owns the height; the canvas is absolutely positioned and
-      // fills it, so its pixel size can never hold the wrapper's width open.
       renderer.setSize(vw, H, false);
       box.style.height = `${H}px`;
 
       camera.aspect = vw / H;
-      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(H / 2 / D)); // keeps 1 unit = 1 px at the front of the strip
+      camera.fov = THREE.MathUtils.radToDeg(2 * Math.atan(H / 2 / D));
       camera.position.set(0, 0, D);
       camera.lookAt(0, 0, 0);
       camera.updateProjectionMatrix();
-
-      tilt.rotation.x = TILT;
-      tilt.position.set(0, (R * Math.sin(TILT) * (1 + Math.cos(thetaEdge))) / 2, -R * Math.cos(TILT));
+      tilt.position.set(0, 0, R);
 
       for (let k = 0; k < F; k++) {
-        // one slice of the SAME cylinder per frame, so the band is perfectly continuous
         const geo = new THREE.CylinderGeometry(R, R, frameH, 10, 1, true, k * dTheta, dTheta);
-        const mat = new THREE.MeshBasicMaterial({
-          map: sets[k % n].ink.t,
-          transparent: true,
-          side: THREE.FrontSide,
-        });
+        geo.scale(-1, 1, 1);
+        const mat = new THREE.MeshBasicMaterial({ map: sets[k % n].ink.t, transparent: true, side: THREE.FrontSide });
         const mesh = new THREE.Mesh(geo, mat);
         mesh.userData.index = k;
         spin.add(mesh);
@@ -220,7 +357,6 @@ function DesignShowcase({ background = "transparent", className = "" }) {
 
     build();
 
-    // Rebuild only when the width actually changes (height changes come from build itself)
     let lastW = box.clientWidth;
     const ro = new ResizeObserver(() => {
       const w = box.clientWidth;
@@ -236,6 +372,7 @@ function DesignShowcase({ background = "transparent", className = "" }) {
     const pick = (e) => {
       const r = canvas.getBoundingClientRect();
       pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
+      scene.updateMatrixWorld(true);
       raycaster.setFromCamera(pointer, camera);
       const hit = raycaster.intersectObjects(spin.children, false)[0];
       return hit ? hit.object.userData.index : -1;
@@ -269,8 +406,8 @@ function DesignShowcase({ background = "transparent", className = "" }) {
         const now = performance.now();
         const dx = e.clientX - lastX;
         const dt = Math.max(now - lastT, 1);
-        angle += dx / R; // the surface follows your finger
-        vel = vel * 0.6 + ((dx / R / dt) * 1000) * 0.4; // flick speed
+        angle += dx / R;
+        vel = vel * 0.6 + (dx / R / dt) * 1000 * 0.4;
         lastX = e.clientX;
         lastT = now;
         return;
@@ -283,7 +420,7 @@ function DesignShowcase({ background = "transparent", className = "" }) {
       dragging = false;
       canvas.style.cursor = "grab";
       if (canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
-      if (!moved) {
+      if (!moved && e.type === "pointerup") {
         const idx = pick(e);
         if (idx >= 0) setSelected(images[idx % images.length]);
       }
@@ -294,11 +431,8 @@ function DesignShowcase({ background = "transparent", className = "" }) {
     };
 
     canvas.style.cursor = "grab";
-    canvas.addEventListener("pointerdown", onDown);
-    canvas.addEventListener("pointermove", onMove);
-    canvas.addEventListener("pointerup", onUp);
-    canvas.addEventListener("pointercancel", onUp);
-    canvas.addEventListener("pointerleave", onLeave);
+    const events = { pointerdown: onDown, pointermove: onMove, pointerup: onUp, pointercancel: onUp, pointerleave: onLeave };
+    for (const [type, fn] of Object.entries(events)) canvas.addEventListener(type, fn);
 
     let raf = 0;
     let prev = performance.now();
@@ -308,24 +442,22 @@ function DesignShowcase({ background = "transparent", className = "" }) {
       prev = now;
 
       if (!dragging) {
-        vel += (autoSpeed() - vel) * Math.min(dt / 500, 1); // flick eases back to the slow drift
+        vel += (autoSpeed() - vel) * Math.min(dt / 500, 1);
         angle += (vel * dt) / 1000;
       }
-      spin.rotation.y = angle;
+      spin.rotation.y = -angle;
 
-      // dim the other frames while one is hovered
       for (const m of meshes) {
         const target = hoverIdx < 0 || m.userData.index === hoverIdx ? 1 : 0.45;
         m.material.opacity += (target - m.material.opacity) * Math.min(dt / 150, 1);
       }
 
-      // name label rides above the hovered frame (desktop only)
       const label = labelRef.current;
       if (label) {
         if (hoverIdx >= 0 && vw >= 768 && meshes[hoverIdx]) {
           tilt.updateMatrixWorld(true);
           const th = (hoverIdx + 0.5) * dTheta;
-          tmp.set(R * Math.sin(th), frameH / 2, R * Math.cos(th));
+          tmp.set(-R * Math.sin(th), frameH / 2, R * Math.cos(th));
           meshes[hoverIdx].localToWorld(tmp);
           tmp.project(camera);
           const px = (tmp.x * 0.5 + 0.5) * vw;
@@ -345,11 +477,7 @@ function DesignShowcase({ background = "transparent", className = "" }) {
     return () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
-      canvas.removeEventListener("pointerdown", onDown);
-      canvas.removeEventListener("pointermove", onMove);
-      canvas.removeEventListener("pointerup", onUp);
-      canvas.removeEventListener("pointercancel", onUp);
-      canvas.removeEventListener("pointerleave", onLeave);
+      for (const [type, fn] of Object.entries(events)) canvas.removeEventListener(type, fn);
       disposeRing();
       for (const s of sets) {
         s.ink.t.dispose();
@@ -359,22 +487,8 @@ function DesignShowcase({ background = "transparent", className = "" }) {
     };
   }, []);
 
-  // Lightbox: Escape closes, page scroll locked while open
-  useEffect(() => {
-    if (!selected) return;
-    const onKey = (e) => e.key === "Escape" && setSelected(null);
-    window.addEventListener("keydown", onKey);
-    const prev = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = prev;
-    };
-  }, [selected]);
-
   return (
     <>
-      {/* Transparent strip: drag it sideways with mouse or finger */}
       <div
         ref={boxRef}
         className={`relative w-full min-w-0 max-w-full select-none overflow-hidden ${className}`}
@@ -396,36 +510,7 @@ function DesignShowcase({ background = "transparent", className = "" }) {
         </div>
       </div>
 
-      {/* Lightbox (portaled to <body> so nothing can sit above it) */}
-      {selected &&
-        typeof document !== "undefined" &&
-        createPortal(
-          <div
-            onClick={() => setSelected(null)}
-            className="fixed inset-0 z-[9999] flex flex-col items-center justify-center gap-4 bg-black/85 p-4 pb-[max(1rem,env(safe-area-inset-bottom))] pt-[max(1rem,env(safe-area-inset-top))] md:p-10"
-          >
-            <button
-              type="button"
-              onClick={() => setSelected(null)}
-              className="absolute right-3 top-[max(0.75rem,env(safe-area-inset-top))] flex h-11 w-11 items-center justify-center text-3xl leading-none text-white/80 hover:text-white md:right-5 md:top-5"
-              aria-label="Close"
-            >
-              ✕
-            </button>
-
-            <div className="px-12 text-center text-xs uppercase tracking-[0.25em] text-white/80 md:text-sm">
-              {selected.name}
-            </div>
-
-            <img
-              src={selected.src}
-              alt={selected.name}
-              onClick={(e) => e.stopPropagation()}
-              className="max-h-[75vh] max-w-full object-contain md:max-h-[80vh]"
-            />
-          </div>,
-          document.body
-        )}
+      <DesignModal item={selected} items={images} onChange={setSelected} onClose={() => setSelected(null)} />
     </>
   );
 }
