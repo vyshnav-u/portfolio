@@ -55,19 +55,19 @@ const waitForDomVideos = () => {
     if (!videos.length) return Promise.resolve();
     return Promise.all(
         videos.map((video) => {
-            if (video.readyState >= 3) return Promise.resolve(); // HAVE_FUTURE_DATA
+            if (video.readyState >= 2) return Promise.resolve(); // HAVE_CURRENT_DATA
             return new Promise((resolve) => {
                 const onReady = () => {
                     cleanup();
                     resolve();
                 };
                 const cleanup = () => {
-                    video.removeEventListener("canplaythrough", onReady);
                     video.removeEventListener("loadeddata", onReady);
+                    video.removeEventListener("canplay", onReady);
                     video.removeEventListener("error", onReady);
                 };
-                video.addEventListener("canplaythrough", onReady, { once: true });
                 video.addEventListener("loadeddata", onReady, { once: true });
+                video.addEventListener("canplay", onReady, { once: true });
                 video.addEventListener("error", onReady, { once: true });
             });
         })
@@ -87,6 +87,7 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
     const [text, setText] = useState(WORD);
     const shownRef = useRef(0);
     const scrambleRef = useRef(null);
+    const revealedRef = useRef(false);
 
     useEffect(() => {
         if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
@@ -96,6 +97,7 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
             const locked = Math.floor(tick / RESOLVE_STEP);
             if (locked >= WORD.length) {
                 clearInterval(scrambleRef.current);
+                scrambleRef.current = null;
                 setText(WORD);
                 return;
             }
@@ -107,7 +109,10 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
             tick += 1;
         }, SCRAMBLE_TICK);
 
-        return () => clearInterval(scrambleRef.current);
+        return () => {
+            clearInterval(scrambleRef.current);
+            scrambleRef.current = null;
+        };
     }, []);
 
     useEffect(() => {
@@ -127,6 +132,7 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
         let windowLoaded = document.readyState === "complete";
         let fontsReady = false;
         let domMediaReady = false;
+        let everythingLoaded = false;
         let raf;
         let exitTimer;
         let finished = false;
@@ -146,22 +152,14 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
             windowLoaded = true;
         });
 
-        const domMediaPromise = Promise.all([
-            windowPromise.then(() => waitForDomImages()),
-            windowPromise.then(() => waitForDomVideos()),
-        ]).then(() => {
-            domMediaReady = true;
-        });
+        // Run DOM media checks in parallel with window load (not chained after it)
+        const domMediaPromise = Promise.all([waitForDomImages(), waitForDomVideos()]).then(
+            () => {
+                domMediaReady = true;
+            }
+        );
 
-        const allChecksReadyPromise = Promise.all([
-            ...imagePromises,
-            fontsPromise,
-            windowPromise,
-            domMediaPromise,
-        ]);
-
-        let everythingLoaded = false;
-        allChecksReadyPromise.then(() => {
+        Promise.all([...imagePromises, fontsPromise, windowPromise, domMediaPromise]).then(() => {
             everythingLoaded = true;
         });
 
@@ -169,12 +167,23 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
             if (finished) return;
             finished = true;
             clearInterval(scrambleRef.current);
+            scrambleRef.current = null;
             setText(WORD);
             setProgress(100);
             setLeaving(true);
-            onReveal && onReveal();
+
+            if (!revealedRef.current) {
+                revealedRef.current = true;
+                onReveal && onReveal();
+            }
+
             prefetch.forEach((src) => preloadImage(src));
-            exitTimer = setTimeout(() => onDone && onDone(), EXIT_TIME);
+
+            exitTimer = setTimeout(() => {
+                document.body.style.overflow = prevOverflow;
+                document.documentElement.style.overscrollBehavior = prevOverscroll;
+                onDone && onDone();
+            }, EXIT_TIME);
         };
 
         const tick = (now) => {
@@ -182,7 +191,6 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
             const timedOut = elapsed >= MAX_TIME;
             const minTimeMet = elapsed >= minTime;
 
-            // Weighted readiness across all real gates
             const imgScore = totalImages ? loadedImages / totalImages : 1;
             const windowScore = windowLoaded ? 1 : 0;
             const fontScore = fontsReady ? 1 : 0;
@@ -194,19 +202,17 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
                 fontScore * 0.15 +
                 domMediaScore * 0.2;
 
-            // Cap below 100% until every check actually finishes (unless MAX_TIME hits)
-            const target = timedOut
-                ? 1
-                : everythingLoaded
-                  ? 1
-                  : Math.min(readiness, 0.96);
+            const target = timedOut || everythingLoaded ? 1 : Math.min(readiness, 0.96);
 
-            shownRef.current += (target - shownRef.current) * 0.12;
+            shownRef.current += (target - shownRef.current) * 0.14;
+            if (timedOut || (everythingLoaded && shownRef.current > 0.985)) {
+                shownRef.current = 1;
+            }
+
             const pct = Math.min(100, Math.round(shownRef.current * 100));
             setProgress((p) => (p === pct ? p : pct));
 
-            const canComplete = (everythingLoaded && minTimeMet) || timedOut;
-            if (canComplete && shownRef.current > 0.99) {
+            if ((everythingLoaded && minTimeMet && shownRef.current >= 1) || timedOut) {
                 finish();
                 return;
             }
@@ -218,18 +224,12 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
             cancelAnimationFrame(raf);
             clearTimeout(exitTimer);
             clearInterval(scrambleRef.current);
+            scrambleRef.current = null;
             document.body.style.overflow = prevOverflow;
             document.documentElement.style.overscrollBehavior = prevOverscroll;
         };
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, []);
-
-    useEffect(() => {
-        if (leaving) {
-            document.body.style.overflow = "";
-            document.documentElement.style.overscrollBehavior = "";
-        }
-    }, [leaving]);
 
     return (
         <div
@@ -242,6 +242,7 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
                 color: INK,
                 transform: leaving ? "translateY(-100%)" : "translateY(0)",
                 transition: `transform ${EXIT_TIME}ms cubic-bezier(.76,0,.24,1)`,
+                pointerEvents: leaving ? "none" : "auto",
             }}
         >
             <style>{`
