@@ -64,8 +64,9 @@ const botReply = (text) =>
 
 const QUICK = ["About you?", "Your projects?", "Your skills?", "Where do you study?", "Can I hire you?"];
 
+// Hidden on small screens, shown from sm: up
 const Sparkle = () => (
-    <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-white max-[359px]:hidden sm:h-8 sm:w-8">
+    <span className="hidden h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/10 text-white sm:flex sm:h-8 sm:w-8">
         <svg {...icon} className="h-3 w-3 sm:h-4 sm:w-4">
             <path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3z" />
         </svg>
@@ -75,7 +76,7 @@ const Sparkle = () => (
 function Navbar() {
     const [copied, setCopied] = useState(false);
     const [lineIndex, setLineIndex] = useState(0);
-    const [visible, setVisible] = useState(true);
+    const [typedCount, setTypedCount] = useState(0);
     // "top": scrolls with the page, "pinned": stays on screen in About, "leaving": slides away
     const [navMode, setNavMode] = useState("top");
     const [pinnedIn, setPinnedIn] = useState(false); // drives the slide-in
@@ -90,6 +91,9 @@ function Navbar() {
     const listRef = useRef(null);
     const replyTimer = useRef(0);
     const [isPhone, setIsPhone] = useState(() => window.matchMedia("(max-width: 639px)").matches);
+
+    const activeLine = copied ? "Email copied!" : PUNCHLINES[lineIndex];
+    const displayedLine = copied ? "Email copied!" : activeLine.slice(0, typedCount);
 
     useEffect(() => {
         const query = window.matchMedia("(max-width: 639px)");
@@ -147,20 +151,25 @@ function Navbar() {
         };
     }, []);
 
+    // Type-in animation for rotating punchlines
     useEffect(() => {
-        let swap;
-        const interval = setInterval(() => {
-            setVisible(false);
-            swap = setTimeout(() => {
-                setLineIndex((prev) => (prev + 1) % PUNCHLINES.length);
-                setVisible(true);
-            }, 300);
-        }, 3000);
-        return () => {
-            clearInterval(interval);
-            clearTimeout(swap);
-        };
-    }, []);
+        if (copied) return;
+        const currentText = PUNCHLINES[lineIndex];
+
+        if (typedCount < currentText.length) {
+            const typeTimer = setTimeout(() => {
+                setTypedCount((prev) => prev + 1);
+            }, 45);
+            return () => clearTimeout(typeTimer);
+        }
+
+        const holdTimer = setTimeout(() => {
+            setTypedCount(0);
+            setLineIndex((prev) => (prev + 1) % PUNCHLINES.length);
+        }, 2000);
+
+        return () => clearTimeout(holdTimer);
+    }, [typedCount, lineIndex, copied]);
 
     useEffect(() => {
         const handleClickOutside = (e) => {
@@ -217,12 +226,11 @@ function Navbar() {
             >
                 <Sparkle />
                 <div className="flex min-w-0 flex-1 justify-center overflow-hidden sm:min-w-[190px]">
-                    <span
-                        className={`truncate text-[11px] font-medium transition-all duration-300 sm:text-xs ${
-                            visible || copied ? "opacity-100" : "opacity-0 -translate-y-2"
-                        }`}
-                    >
-                        {copied ? "Email copied!" : PUNCHLINES[lineIndex]}
+                    <span className="truncate text-[11px] font-medium sm:text-xs">
+                        {displayedLine}
+                        {!copied && (
+                            <span className="ml-0.5 inline-block animate-pulse text-zinc-400">|</span>
+                        )}
                     </span>
                 </div>
                 <a
