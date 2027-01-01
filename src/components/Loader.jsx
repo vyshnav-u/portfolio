@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 
 const MIN_TIME = 1400; // ms, minimum time the loader stays so it never just flashes
-const MAX_TIME = 8000; // ms, give up waiting (slow network / broken image) and show the site anyway
+const MAX_TIME = 8000; // ms, give up waiting (slow network / broken asset) and show the site anyway
 const EXIT_TIME = 900; // ms, curtain lift animation
 const BG = "#ffffff";
 const INK = "#111111";
@@ -13,14 +13,73 @@ const RESOLVE_STEP = 2;
 
 const randChar = () => GLYPHS[Math.floor(Math.random() * GLYPHS.length)];
 
-const preload = (src) =>
+const preloadImage = (src) =>
     new Promise((resolve) => {
+        if (!src) return resolve();
         const img = new Image();
-        img.onload = () =>
+        const done = () =>
             img.decode ? img.decode().catch(() => {}).finally(resolve) : resolve();
+        img.onload = done;
         img.onerror = resolve;
         img.src = src;
+        if (img.complete) done();
     });
+
+const waitForDomImages = () => {
+    const imgs = Array.from(document.querySelectorAll("img"));
+    if (!imgs.length) return Promise.resolve();
+    return Promise.all(
+        imgs.map((img) => {
+            if (img.complete) {
+                return img.decode ? img.decode().catch(() => {}) : Promise.resolve();
+            }
+            return new Promise((resolve) => {
+                const onEnd = () => {
+                    img.removeEventListener("load", onEnd);
+                    img.removeEventListener("error", onEnd);
+                    if (img.decode) {
+                        img.decode().catch(() => {}).finally(resolve);
+                    } else {
+                        resolve();
+                    }
+                };
+                img.addEventListener("load", onEnd, { once: true });
+                img.addEventListener("error", onEnd, { once: true });
+            });
+        })
+    );
+};
+
+const waitForDomVideos = () => {
+    const videos = Array.from(document.querySelectorAll("video"));
+    if (!videos.length) return Promise.resolve();
+    return Promise.all(
+        videos.map((video) => {
+            if (video.readyState >= 3) return Promise.resolve(); // HAVE_FUTURE_DATA
+            return new Promise((resolve) => {
+                const onReady = () => {
+                    cleanup();
+                    resolve();
+                };
+                const cleanup = () => {
+                    video.removeEventListener("canplaythrough", onReady);
+                    video.removeEventListener("loadeddata", onReady);
+                    video.removeEventListener("error", onReady);
+                };
+                video.addEventListener("canplaythrough", onReady, { once: true });
+                video.addEventListener("loadeddata", onReady, { once: true });
+                video.addEventListener("error", onReady, { once: true });
+            });
+        })
+    );
+};
+
+const waitForWindowLoad = () => {
+    if (document.readyState === "complete") return Promise.resolve();
+    return new Promise((resolve) => {
+        window.addEventListener("load", resolve, { once: true });
+    });
+};
 
 function Loader({ images = [], prefetch = [], onReveal, onDone }) {
     const [progress, setProgress] = useState(0);
@@ -61,20 +120,50 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
         const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
         const minTime = reduceMotion ? 300 : MIN_TIME;
 
-        const total = images.length;
-        let loaded = 0;
-        let fontsOk = false;
+        const uniqueImages = [...new Set(images.filter(Boolean))];
+        const totalImages = uniqueImages.length;
+
+        let loadedImages = 0;
+        let windowLoaded = document.readyState === "complete";
+        let fontsReady = false;
+        let domMediaReady = false;
         let raf;
         let exitTimer;
         let finished = false;
         const start = performance.now();
 
-        images.forEach((src) =>
-            preload(src).then(() => {
-                loaded += 1;
+        const imagePromises = uniqueImages.map((src) =>
+            preloadImage(src).finally(() => {
+                loadedImages += 1;
             })
         );
-        (document.fonts?.ready ?? Promise.resolve()).then(() => (fontsOk = true));
+
+        const fontsPromise = (document.fonts?.ready ?? Promise.resolve()).then(() => {
+            fontsReady = true;
+        });
+
+        const windowPromise = waitForWindowLoad().then(() => {
+            windowLoaded = true;
+        });
+
+        const domMediaPromise = Promise.all([
+            windowPromise.then(() => waitForDomImages()),
+            windowPromise.then(() => waitForDomVideos()),
+        ]).then(() => {
+            domMediaReady = true;
+        });
+
+        const allChecksReadyPromise = Promise.all([
+            ...imagePromises,
+            fontsPromise,
+            windowPromise,
+            domMediaPromise,
+        ]);
+
+        let everythingLoaded = false;
+        allChecksReadyPromise.then(() => {
+            everythingLoaded = true;
+        });
 
         const finish = () => {
             if (finished) return;
@@ -84,23 +173,40 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
             setProgress(100);
             setLeaving(true);
             onReveal && onReveal();
-            prefetch.forEach((src) => preload(src));
+            prefetch.forEach((src) => preloadImage(src));
             exitTimer = setTimeout(() => onDone && onDone(), EXIT_TIME);
         };
 
         const tick = (now) => {
             const elapsed = now - start;
-            const imgRatio = total ? loaded / total : 1;
-            const real = Math.min(imgRatio, fontsOk ? 1 : 0.95);
-            const timed = Math.min(elapsed / minTime, 1);
-            const timedOut = elapsed > MAX_TIME;
-            const target = timedOut ? 1 : Math.min(real, timed);
+            const timedOut = elapsed >= MAX_TIME;
+            const minTimeMet = elapsed >= minTime;
+
+            // Weighted readiness across all real gates
+            const imgScore = totalImages ? loadedImages / totalImages : 1;
+            const windowScore = windowLoaded ? 1 : 0;
+            const fontScore = fontsReady ? 1 : 0;
+            const domMediaScore = domMediaReady ? 1 : 0;
+
+            const readiness =
+                imgScore * 0.45 +
+                windowScore * 0.2 +
+                fontScore * 0.15 +
+                domMediaScore * 0.2;
+
+            // Cap below 100% until every check actually finishes (unless MAX_TIME hits)
+            const target = timedOut
+                ? 1
+                : everythingLoaded
+                  ? 1
+                  : Math.min(readiness, 0.96);
 
             shownRef.current += (target - shownRef.current) * 0.12;
             const pct = Math.min(100, Math.round(shownRef.current * 100));
             setProgress((p) => (p === pct ? p : pct));
 
-            if (target >= 1 && shownRef.current > 0.995) {
+            const canComplete = (everythingLoaded && minTimeMet) || timedOut;
+            if (canComplete && shownRef.current > 0.99) {
                 finish();
                 return;
             }
