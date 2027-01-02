@@ -3,7 +3,8 @@ import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 const MIN_TIME = 1400;
 const EXIT_TIME = 900;
 const VIDEO_TIMEOUT = 10000;
-const MAX_RETRIES = 3;
+const MAX_RETRIES = 1;
+const IMAGE_TIMEOUT = 15000; // give up on an image that never responds
 const BG = "#ffffff";
 const INK = "#111111";
 
@@ -19,6 +20,10 @@ const nextPaint = () =>
 
 // Keeps loaded images in memory so they are ready when the page shows them
 const imageCache = new Map();
+
+// Resolves when the promise does, or with `fallback` after `ms`
+const withTimeout = (promise, ms, fallback) =>
+  Promise.race([promise, wait(ms).then(() => fallback)]);
 
 const toAbsoluteUrl = (src) => {
   if (!src) return "";
@@ -53,10 +58,12 @@ const preloadImage = async (src) => {
   if (!url || imageCache.has(url)) return true;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    if (await loadOnce(url)) return true;
-    if (attempt < MAX_RETRIES) await wait(600 * (attempt + 1));
+    const result = await withTimeout(loadOnce(url), IMAGE_TIMEOUT, "stalled");
+    if (result === true) return true;
+    if (result === "stalled") break;
+    if (attempt < MAX_RETRIES) await wait(600);
   }
-  console.warn("Loader: image failed to load:", url);
+  console.warn("Loader: skipped image:", url);
   return false;
 };
 
@@ -117,14 +124,11 @@ const loadAllImages = async (images, onProgress, isCancelled) => {
     await nextPaint();
   }
 
-  const outcomes = await Promise.all(results.values());
-  const failed = outcomes.filter((ok) => !ok).length;
+  if (isCancelled()) return;
 
-  if (!failed && !isCancelled()) {
-    await Promise.all(domImages.map(readyDomImage));
-  }
-
-  return failed;
+  // Only wait on page images that actually downloaded; broken ones are skipped
+  const working = domImages.filter((img) => imageCache.has(img.currentSrc || img.src));
+  await Promise.all(working.map((img) => withTimeout(readyDomImage(img), IMAGE_TIMEOUT)));
 };
 
 const waitForDomVideos = () =>
@@ -150,8 +154,6 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
   const [progress, setProgress] = useState(0);
   const [leaving, setLeaving] = useState(false);
   const [text, setText] = useState(WORD);
-  const [failedCount, setFailedCount] = useState(0);
-  const [attempt, setAttempt] = useState(0);
 
   const shownRef = useRef(0);
   const scrambleRef = useRef(null);
@@ -249,8 +251,8 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
     };
 
     const loadEverything = async () => {
-      await waitForWindowLoad();
-      const [failed] = await Promise.all([
+      await Promise.all([
+        withTimeout(waitForWindowLoad(), IMAGE_TIMEOUT),
         loadAllImages(
           images,
           (loaded, total) => {
@@ -262,14 +264,7 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
         document.fonts?.ready ?? Promise.resolve(),
       ]);
 
-      if (cancelled) return;
-
-      if (failed) {
-        cancelAnimationFrame(raf);
-        setFailedCount(failed);
-        return;
-      }
-      everythingLoaded = true;
+      if (!cancelled) everythingLoaded = true;
     };
 
     const tick = (now) => {
@@ -296,12 +291,7 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
       cancelAnimationFrame(raf);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [attempt]);
-
-  const handleRetry = () => {
-    setFailedCount(0);
-    setAttempt((n) => n + 1);
-  };
+  }, []);
 
   const handleTransitionEnd = (e) => {
     if (e.target === e.currentTarget && e.propertyName === "transform" && leaving) {
@@ -309,17 +299,11 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
     }
   };
 
-  let message = "Kindly please wait for the web images to load";
-  if (leaving) message = "Opening portfolio";
-  if (failedCount) {
-    message = `${failedCount} image${failedCount > 1 ? "s" : ""} could not load. Check your connection.`;
-  }
-
   return (
     <div
       role="status"
       aria-live="polite"
-      aria-label={failedCount ? message : `Loading ${progress}%`}
+      aria-label={`Loading ${progress}%`}
       onTransitionEnd={handleTransitionEnd}
       className="loader-font fixed inset-0 z-[200] overflow-hidden"
       style={{
@@ -369,18 +353,11 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
         </div>
 
         <span className="text-center text-[11px] tracking-wide text-zinc-500">
-          {message}
+          {leaving
+            ? "Opening portfolio"
+            : "Kindly please wait for the web images to load"}
         </span>
 
-        {failedCount > 0 && (
-          <button
-            type="button"
-            onClick={handleRetry}
-            className="border border-zinc-950 px-4 py-1.5 text-[11px] font-bold tracking-wide hover:bg-zinc-950 hover:text-white"
-          >
-            Retry
-          </button>
-        )}
       </div>
     </div>
   );
