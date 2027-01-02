@@ -4,7 +4,6 @@ const MIN_TIME = 1400;
 const EXIT_TIME = 900;
 const VIDEO_TIMEOUT = 10000;
 const MAX_RETRIES = 1;
-const IMAGE_TIMEOUT = 15000; // give up on an image that never responds
 const BG = "#ffffff";
 const INK = "#111111";
 
@@ -21,9 +20,6 @@ const nextPaint = () =>
 // Keeps loaded images in memory so they are ready when the page shows them
 const imageCache = new Map();
 
-// Resolves when the promise does, or with `fallback` after `ms`
-const withTimeout = (promise, ms, fallback) =>
-  Promise.race([promise, wait(ms).then(() => fallback)]);
 
 const toAbsoluteUrl = (src) => {
   if (!src) return "";
@@ -58,9 +54,7 @@ const preloadImage = async (src) => {
   if (!url || imageCache.has(url)) return true;
 
   for (let attempt = 0; attempt <= MAX_RETRIES; attempt++) {
-    const result = await withTimeout(loadOnce(url), IMAGE_TIMEOUT, "stalled");
-    if (result === true) return true;
-    if (result === "stalled") break;
+    if (await loadOnce(url)) return true; // waits as long as the download takes
     if (attempt < MAX_RETRIES) await wait(600);
   }
   console.warn("Loader: skipped image:", url);
@@ -128,7 +122,7 @@ const loadAllImages = async (images, onProgress, isCancelled) => {
 
   // Only wait on page images that actually downloaded; broken ones are skipped
   const working = domImages.filter((img) => imageCache.has(img.currentSrc || img.src));
-  await Promise.all(working.map((img) => withTimeout(readyDomImage(img), IMAGE_TIMEOUT)));
+  await Promise.all(working.map((img) => readyDomImage(img)));
 };
 
 const waitForDomVideos = () =>
@@ -252,7 +246,7 @@ function Loader({ images = [], prefetch = [], onReveal, onDone }) {
 
     const loadEverything = async () => {
       await Promise.all([
-        withTimeout(waitForWindowLoad(), IMAGE_TIMEOUT),
+        waitForWindowLoad(),
         loadAllImages(
           images,
           (loaded, total) => {
