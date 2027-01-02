@@ -182,7 +182,7 @@ function Hero() {
                 rows={26}
                 cellSize={150}
                 color="20, 6, 5"
-                lineWidth={0.85}
+                lineWidth={0.95}
                 maxOpacity={0.9}
                 radius={170}
                 lift={30}
@@ -224,7 +224,7 @@ function Hero() {
                 </div>
 
                 {/* Main Image */}
-                <div className="pointer-events-none absolute left-1/2 top-[50%] z-20 w-60 -translate-x-1/2 -translate-y-1/2 rotate-[0deg] md:top-[53%] md:w-80">
+                <div className="pointer-events-none absolute left-1/2 top-[50%] z-20 w-40 -translate-x-1/2 -translate-y-1/2 rotate-[0deg] md:top-[53%] md:w-60">
                     <div className="pointer-events-auto">
                         <TiltImage
                             src={HERO_IMAGE}

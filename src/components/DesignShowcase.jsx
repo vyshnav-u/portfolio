@@ -11,7 +11,6 @@ const images = [
     title: "Fitness training, made clear.",
     about: "A home page for a fitness training website. It introduces the programme and leads visitors on to explore the training options.",
   },
-  
   {
     src: "/projects/BOOKSTORE/BOOSTORE Home.png",
     name: "Landing Page",
@@ -113,23 +112,23 @@ const css = `
 
 function DesignModal({ item, items, onChange, onClose }) {
   const [closing, setClosing] = useState(false);
-  const origin = useRef("50% 50%"); // where you pressed, so the card pops out of that spot
+  const origin = useRef("50% 50%");
   const timer = useRef(0);
   const paneRef = useRef(null);
 
   useEffect(() => {
-    // load every picture early so switching never flashes
     items.forEach((it) => (it.images || [it.src]).forEach((src) => (new Image().src = src)));
   }, [items]);
 
   useEffect(() => {
     if (paneRef.current) paneRef.current.scrollTop = 0;
   }, [item]);
+
   const isOpen = Boolean(item);
 
   useEffect(() => {
     const remember = (e) => {
-      if (document.querySelector(".dm")) return; // keep the spot that opened the card
+      if (document.querySelector(".dm")) return;
       origin.current = `${(e.clientX / window.innerWidth) * 100}% ${(e.clientY / window.innerHeight) * 100}%`;
     };
     window.addEventListener("pointerdown", remember, true);
@@ -182,7 +181,8 @@ function DesignModal({ item, items, onChange, onClose }) {
     ["Platform", item.platform || "Web"],
   ].filter(([, value]) => value);
 
-  const pill = "cursor-pointer rounded-lg bg-white px-4 py-2 text-xs text-[#141518] shadow-lg transition-transform hover:scale-105 active:scale-95";
+  const pill =
+    "cursor-pointer rounded-lg bg-white px-4 py-2 text-xs text-[#141518] shadow-lg transition-transform hover:scale-105 active:scale-95";
 
   return createPortal(
     <div className={`dm fixed inset-0 z-[9999] ${closing ? "dm-out" : ""}`} role="dialog" aria-modal="true" aria-label={item.name}>
@@ -194,7 +194,13 @@ function DesignModal({ item, items, onChange, onClose }) {
         style={{ transformOrigin: origin.current }}
       >
         <aside className="flex shrink-0 flex-col p-6 md:w-[36%] md:overflow-y-auto md:p-12">
-          <button type="button" autoFocus onClick={close} aria-label="Close" className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 transition-transform hover:rotate-90">
+          <button
+            type="button"
+            autoFocus
+            onClick={close}
+            aria-label="Close"
+            className="flex h-10 w-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-white/10 transition-transform hover:rotate-90"
+          >
             ✕
           </button>
           <div className="dm-rise mt-8">
@@ -240,18 +246,16 @@ function DesignModal({ item, items, onChange, onClose }) {
 
 function DesignShowcase({ background = "transparent", className = "" }) {
   const [selected, setSelected] = useState(null);
-  const [hoverName, setHoverName] = useState("");
 
   const boxRef = useRef(null);
   const canvasRef = useRef(null);
-  const labelRef = useRef(null);
 
-  // One continuous curved band of film built in WebGL
   useEffect(() => {
     const box = boxRef.current;
     const canvas = canvasRef.current;
     if (!box || !canvas) return;
 
+    let disposed = false;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true, premultipliedAlpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
@@ -266,10 +270,8 @@ function DesignShowcase({ background = "transparent", className = "" }) {
 
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
-    const tmp = new THREE.Vector3();
     const maxAniso = renderer.capabilities.getMaxAnisotropy();
 
-    // one texture per picture, in a dark and a red (hover) version
     const sets = images.map((item) => {
       const make = (body) => {
         const c = document.createElement("canvas");
@@ -283,10 +285,22 @@ function DesignShowcase({ background = "transparent", className = "" }) {
       const set = { ink: make(INK), red: make(RED), img: new Image() };
       paintFrame(set.ink.c, null, INK);
       paintFrame(set.red.c, null, RED);
-      set.img.onload = () => {
+      set.ink.t.needsUpdate = true;
+      set.red.t.needsUpdate = true;
+
+      const applyImage = () => {
+        if (disposed) return;
         for (const v of [set.ink, set.red]) {
           paintFrame(v.c, set.img, v.body);
           v.t.needsUpdate = true;
+        }
+      };
+
+      set.img.onload = () => {
+        if (set.img.decode) {
+          set.img.decode().then(applyImage).catch(applyImage);
+        } else {
+          applyImage();
         }
       };
       set.img.src = encodeURI(item.src);
@@ -303,6 +317,7 @@ function DesignShowcase({ background = "transparent", className = "" }) {
     let vel = 0;
     let dragging = false;
     let moved = false;
+    let activePointerId = null;
     let hoverIdx = -1;
     let startX = 0;
     let lastX = 0;
@@ -347,12 +362,20 @@ function DesignShowcase({ background = "transparent", className = "" }) {
       for (let k = 0; k < F; k++) {
         const geo = new THREE.CylinderGeometry(R, R, frameH, 10, 1, true, k * dTheta, dTheta);
         geo.scale(-1, 1, 1);
-        const mat = new THREE.MeshBasicMaterial({ map: sets[k % n].ink.t, transparent: true, side: THREE.FrontSide });
+        const mat = new THREE.MeshBasicMaterial({
+          map: sets[k % n].ink.t,
+          transparent: true,
+          depthWrite: false,
+          side: THREE.FrontSide,
+        });
         const mesh = new THREE.Mesh(geo, mat);
         mesh.userData.index = k;
         spin.add(mesh);
         meshes.push(mesh);
       }
+
+      // Render immediately so setSize() never leaves a blank flash frame
+      renderer.render(scene, camera);
     };
 
     build();
@@ -371,6 +394,7 @@ function DesignShowcase({ background = "transparent", className = "" }) {
 
     const pick = (e) => {
       const r = canvas.getBoundingClientRect();
+      if (!r.width || !r.height) return -1;
       pointer.set(((e.clientX - r.left) / r.width) * 2 - 1, -((e.clientY - r.top) / r.height) * 2 + 1);
       scene.updateMatrixWorld(true);
       raycaster.setFromCamera(pointer, camera);
@@ -383,25 +407,27 @@ function DesignShowcase({ background = "transparent", className = "" }) {
       if (hoverIdx >= 0 && meshes[hoverIdx]) meshes[hoverIdx].material.map = sets[hoverIdx % images.length].ink.t;
       hoverIdx = idx;
       if (idx >= 0 && meshes[idx]) meshes[idx].material.map = sets[idx % images.length].red.t;
-      setHoverName(idx >= 0 ? images[idx % images.length].name : "");
+      if (!dragging) canvas.style.cursor = idx >= 0 ? "pointer" : "grab";
     };
 
     const onDown = (e) => {
       if (e.pointerType === "mouse" && e.button !== 0) return;
       dragging = true;
       moved = false;
+      activePointerId = e.pointerId;
       startX = lastX = e.clientX;
       lastT = performance.now();
+      canvas.setPointerCapture?.(e.pointerId);
     };
 
     const onMove = (e) => {
       if (dragging) {
+        if (activePointerId !== null && e.pointerId !== activePointerId) return;
         if (!moved) {
           if (Math.abs(e.clientX - startX) < DRAG_THRESHOLD) return;
           moved = true;
           setHover(-1);
           canvas.style.cursor = "grabbing";
-          canvas.setPointerCapture?.(e.pointerId);
         }
         const now = performance.now();
         const dx = e.clientX - lastX;
@@ -417,13 +443,25 @@ function DesignShowcase({ background = "transparent", className = "" }) {
 
     const onUp = (e) => {
       if (!dragging) return;
+      if (activePointerId !== null && e.pointerId !== activePointerId) return;
+      const wasMoved = moved;
       dragging = false;
-      canvas.style.cursor = "grab";
-      if (canvas.hasPointerCapture?.(e.pointerId)) canvas.releasePointerCapture(e.pointerId);
-      if (!moved && e.type === "pointerup") {
-        const idx = pick(e);
-        if (idx >= 0) setSelected(images[idx % images.length]);
+      moved = false;
+      activePointerId = null;
+
+      if (canvas.hasPointerCapture?.(e.pointerId)) {
+        canvas.releasePointerCapture(e.pointerId);
       }
+
+      if (!wasMoved && e.type === "pointerup") {
+        const idx = pick(e);
+        if (idx >= 0) {
+          setSelected(images[idx % images.length]);
+          canvas.style.cursor = "pointer";
+          return;
+        }
+      }
+      canvas.style.cursor = "grab";
     };
 
     const onLeave = (e) => {
@@ -431,7 +469,13 @@ function DesignShowcase({ background = "transparent", className = "" }) {
     };
 
     canvas.style.cursor = "grab";
-    const events = { pointerdown: onDown, pointermove: onMove, pointerup: onUp, pointercancel: onUp, pointerleave: onLeave };
+    const events = {
+      pointerdown: onDown,
+      pointermove: onMove,
+      pointerup: onUp,
+      pointercancel: onUp,
+      pointerleave: onLeave,
+    };
     for (const [type, fn] of Object.entries(events)) canvas.addEventListener(type, fn);
 
     let raf = 0;
@@ -452,29 +496,13 @@ function DesignShowcase({ background = "transparent", className = "" }) {
         m.material.opacity += (target - m.material.opacity) * Math.min(dt / 150, 1);
       }
 
-      const label = labelRef.current;
-      if (label) {
-        if (hoverIdx >= 0 && vw >= 768 && meshes[hoverIdx]) {
-          tilt.updateMatrixWorld(true);
-          const th = (hoverIdx + 0.5) * dTheta;
-          tmp.set(-R * Math.sin(th), frameH / 2, R * Math.cos(th));
-          meshes[hoverIdx].localToWorld(tmp);
-          tmp.project(camera);
-          const px = (tmp.x * 0.5 + 0.5) * vw;
-          const py = (-tmp.y * 0.5 + 0.5) * H;
-          label.style.transform = `translate(${px}px, ${py - 10}px) translate(-50%, -100%)`;
-          label.style.opacity = "1";
-        } else {
-          label.style.opacity = "0";
-        }
-      }
-
       renderer.render(scene, camera);
       raf = requestAnimationFrame(tick);
     };
     raf = requestAnimationFrame(tick);
 
     return () => {
+      disposed = true;
       cancelAnimationFrame(raf);
       ro.disconnect();
       for (const [type, fn] of Object.entries(events)) canvas.removeEventListener(type, fn);
@@ -491,23 +519,15 @@ function DesignShowcase({ background = "transparent", className = "" }) {
     <>
       <div
         ref={boxRef}
-        className={`relative w-full min-w-0 max-w-full select-none overflow-hidden ${className}`}
+        className={`relative z-20 w-full min-w-0 max-w-full select-none overflow-hidden pointer-events-auto ${className}`}
         style={{ background }}
       >
         <canvas
           ref={canvasRef}
-          className="absolute inset-0 block h-full w-full"
+          className="absolute inset-0 block h-full w-full pointer-events-auto"
           style={{ touchAction: "pan-y", background: "transparent" }}
           aria-label="Design showcase film strip. Drag to move, click a frame to open it."
         />
-        <div
-          ref={labelRef}
-          aria-hidden="true"
-          className="pointer-events-none absolute left-0 top-0 hidden whitespace-nowrap text-xs tracking-[0.2em] opacity-0 transition-opacity duration-300 md:block"
-          style={{ color: INK }}
-        >
-          {hoverName}
-        </div>
       </div>
 
       <DesignModal item={selected} items={images} onChange={setSelected} onClose={() => setSelected(null)} />
